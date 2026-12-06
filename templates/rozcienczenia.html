@@ -1,0 +1,3138 @@
+{% extends "layout.html" %}
+{% block content %}
+
+{% macro translate_section_title(section) -%}
+{% if section.key == 'safe' %}
+Mozliwe do wykonania
+{% elif section.key == 'review' %}
+Wymaga weryfikacji
+{% elif section.key == 'blocked' %}
+Niewykonalne dla aktualnego rozcienczenia
+{% elif section.key == 'native_required' %}
+Wykonac bez rozcienczenia
+{% else %}
+{{ section.title }}
+{% endif %}
+{%- endmacro %}
+
+{% macro translate_status_label(status) -%}
+{% set normalized = ((status or '') | upper | replace(' ', '_') | replace('-', '_')) %}
+{% if normalized == 'SAFE' %}
+Mozliwe do wykonania
+{% elif normalized == 'REVIEW' %}
+Wymaga weryfikacji
+{% elif normalized == 'BLOCKED' %}
+Niewykonalne dla aktualnego rozcienczenia
+{% elif normalized == 'NATIVE_REQUIRED' %}
+Wykonac bez rozcienczenia
+{% elif normalized == 'NATIVE_SELECTED' %}
+Wybrane
+{% else %}
+{{ status or 'brak' }}
+{% endif %}
+{%- endmacro %}
+
+{% macro translate_ratio_label(ratio_label) -%}
+{% if ratio_label == 'native' %}
+Bez rozcienczenia
+{% else %}
+DF {{ ratio_label }}
+{% endif %}
+{%- endmacro %}
+
+{% macro translate_reason_label(reason) -%}
+{% if reason == 'native_only' %}
+Wymagane wykonanie bez rozcienczenia
+{% elif reason == 'selected_native' %}
+Wybrane do wykonania bez rozcienczenia
+{% elif reason == 'insufficient_sample' %}
+Niewystarczajaca objetosc probki
+{% else %}
+{{ reason or 'brak' }}
+{% endif %}
+{%- endmacro %}
+
+{% macro render_chip_section(section) -%}
+<section class="calc-section dil-section">
+<div class="calc-section-heading dil-section-heading">
+<div>
+<h3 class="calc-section-title">{{ translate_section_title(section) }}</h3>
+</div>
+<span class="dil-count-badge">{{ section.entries | length }}</span>
+</div>
+{% if section.entries %}
+<div class="dil-chip-grid">
+{% for item in section.entries %}
+<button
+    type="button"
+    class="dil-chip dil-chip--{{ item.tone }}{% if item.selected_native %} is-selected{% endif %}"
+    data-section-key="{{ section.key }}"
+    data-param-name="{{ item.nazwa }}"
+    data-native-targets="{{ item.toggle_targets | join('|') }}"
+    data-ul="{{ item.ul }}"
+    aria-pressed="{{ 'true' if item.selected_native else 'false' }}"
+    title="Wybierz sposob wykonania dla {{ item.nazwa }}"
+>
+<span class="dil-chip-header">
+<span class="dil-chip-name">{{ item.nazwa }}</span>
+<span class="dil-chip-toggle">
+{% if section.key in ['safe', 'review'] %}
+{{ translate_ratio_label(item.ratio_label) }}
+{% elif item.selected_native %}
+Wybrane
+{% else %}
+Bez rozcienczenia
+{% endif %}
+</span>
+</span>
+<span class="dil-chip-meta">
+<span>{{ item.ul_label }} ul</span>
+<span>{{ translate_status_label(item.status_label) }}</span>
+</span>
+<span class="dil-chip-selected-indicator">
+{% if section.key in ['safe', 'review'] %}
+Z rozcienczenia
+{% else %}
+Bez rozcienczenia
+{% endif %}
+</span>
+<span class="dil-chip-reason">Niewystarczajaca objetosc probki</span>
+</button>
+{% endfor %}
+</div>
+{% else %}
+<div class="calc-result-placeholder dil-empty-state">
+<p>Brak parametrow w tej sekcji.</p>
+</div>
+{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro render_result_section(section) -%}
+<details class="dil-accordion dil-accordion--{{ section.key }}">
+<summary>
+<span class="dil-accordion-summary-main">
+<span class="dil-accordion-title-row">
+<span class="dil-accordion-dot"></span>
+<span>{{ translate_section_title(section) }}</span>
+</span>
+<span class="dil-accordion-summary-text">
+{% if section.entries %}
+{% for item in section.entries[:2] %}
+{{ item.nazwa }}{% if not loop.last %}, {% endif %}
+{% endfor %}
+{% if section.entries | length > 2 %}
++ {{ (section.entries | length) - 2 }}
+{% endif %}
+{% else %}
+Brak parametrow
+{% endif %}
+</span>
+</span>
+<span class="dil-accordion-summary-side">
+<span class="dil-count-badge">{{ section.entries | length }}</span>
+<span class="dil-accordion-chevron">+</span>
+</span>
+</summary>
+{% if section.entries %}
+<div class="dil-accordion-body">
+{% for item in section.entries %}
+<div class="dil-result-row">
+<div class="dil-result-row-main">
+<strong>{{ item.nazwa }}</strong>
+<span>{{ translate_ratio_label(item.ratio_label) }}</span>
+</div>
+<div class="dil-result-row-meta">
+<span>Regula: {{ item.rule or 'brak' }}</span>
+<span>Powod: {{ translate_reason_label(item.reason) }}</span>
+{% if item.selected_native %}
+<span>Zarezerwowane bez rozcienczenia</span>
+{% endif %}
+</div>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="dil-accordion-body">
+<p class="debug-empty">Brak parametrow.</p>
+</div>
+{% endif %}
+</details>
+{%- endmacro %}
+
+{% macro render_compact_workflow(entries, empty_text) -%}
+{% if entries %}
+<div class="dil-summary-chip-list">
+{% for item in entries[:5] %}
+<span class="dil-summary-chip">{{ item.nazwa }}</span>
+{% endfor %}
+{% if entries | length > 5 %}
+<span class="dil-summary-chip dil-summary-chip--more">+{{ (entries | length) - 5 }}</span>
+{% endif %}
+</div>
+{% else %}
+<p class="dil-summary-empty">{{ empty_text }}</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro render_expandable_workflow(entries, empty_text, key) -%}
+<details class="dil-summary-details">
+<summary>
+<span class="dil-summary-details-title" data-details-label>Rozwin liste</span>
+<span class="dil-summary-details-preview">
+{% if entries %}
+{% for item in entries[:3] %}
+{{ item.nazwa }}{% if not loop.last %}, {% endif %}
+{% endfor %}
+{% if entries | length > 3 %}
++{{ (entries | length) - 3 }}
+{% endif %}
+{% else %}
+{{ empty_text }}
+{% endif %}
+</span>
+</summary>
+<div class="dil-summary-details-body" data-static-workflow-body="{{ key }}">
+{% if entries %}
+<div class="dil-summary-chip-list">
+{% for item in entries %}
+<span class="dil-summary-chip">{{ item.nazwa }}</span>
+{% endfor %}
+</div>
+{% else %}
+<p class="dil-summary-empty">{{ empty_text }}</p>
+{% endif %}
+</div>
+</details>
+{%- endmacro %}
+
+<script>
+const profileList = {{ profile | tojson }}
+const profileParamMap = {{ profile_param_map | tojson | safe }}
+const parametryList = {{ parametry_lista | tojson | safe }}
+const hilParamBlockRules = {{ hil_param_block_rules | tojson | safe }}
+const parametryWybrane = {{ parametry_wybrane | default([]) | tojson | safe }}
+const leftPanelLocked = {{ left_panel_locked | default(false) | tojson | safe }}
+const workflowSelectionState = {{ workflow_selection_state | tojson | safe }}
+const initialActiveDfMode = {{ (ui.active_df_mode if ui else active_df_mode) | default('', true) | tojson | safe }}
+const dilutionSampleVolume = Number({{ (wynik.sample_volume if wynik else (objetosc or 0)) | tojson | safe }})
+const nativeMinimumThreshold = 50
+
+function normalizeParamName(name){
+return String(name || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+}
+
+function getCurrentHilSelection(){
+return {
+hemolysis: document.getElementById("hemolysis_hidden")?.value || "none",
+lipemia: document.getElementById("lipemia_hidden")?.value || "none",
+icterus: document.getElementById("icterus_hidden")?.value || "absent"
+}
+}
+
+function getBlockedParametry(){
+const currentHil = getCurrentHilSelection()
+const blocked = new Set()
+
+hilParamBlockRules.forEach(rule => {
+if(rule.values.includes(currentHil[rule.condition])){
+rule.params.forEach(param => blocked.add(param))
+}
+})
+
+return blocked
+}
+
+function isParamBlocked(paramName){
+return getBlockedParametry().has(normalizeParamName(paramName))
+}
+
+function zamknijListe(listaId){
+let lista = document.getElementById(listaId)
+if(!lista) return
+lista.innerHTML = ""
+lista.dataset.open = "false"
+}
+
+function zamknijWszystkieListy(){
+document.querySelectorAll(".calc-app .lista").forEach(lista => {
+lista.innerHTML = ""
+lista.dataset.open = "false"
+})
+}
+
+function wypelnijListe(inputId, listaId, text = ""){
+if(leftPanelLocked) return
+let lista = document.getElementById(listaId)
+if(!lista) return
+
+lista.innerHTML = ""
+
+profileList.forEach(function(p){
+if(text && !p.toLowerCase().includes(text)) return
+
+let div = document.createElement("div")
+div.innerText = p
+
+div.onclick = function(){
+document.getElementById(inputId).value = p
+zamknijListe(listaId)
+updateClearButton(inputId)
+renderParametry()
+}
+
+lista.appendChild(div)
+})
+
+lista.dataset.open = lista.childElementCount ? "true" : "false"
+}
+
+function pokazListe(inputId, listaId){
+if(leftPanelLocked) return
+let lista = document.getElementById(listaId)
+if(!lista) return
+
+if(lista.dataset.open === "true"){
+zamknijListe(listaId)
+return
+}
+
+zamknijWszystkieListy()
+wypelnijListe(inputId, listaId)
+}
+
+function filtruj(event,inputId, listaId){
+if(leftPanelLocked) return
+let input = document.getElementById(inputId)
+let text = input.value.toLowerCase()
+updateClearButton(inputId)
+zamknijWszystkieListy()
+wypelnijListe(inputId, listaId, text)
+renderParametry()
+}
+
+function pokazProfil2(){
+if(leftPanelLocked) return
+document.getElementById("profil2_slot").style.display = "none"
+document.getElementById("profil2_box").style.display = "flex"
+document.getElementById("profil2_input").focus()
+updateClearButton("profil2_input")
+}
+
+function usunProfil2(){
+if(leftPanelLocked) return
+document.getElementById("profil2_input").value = ""
+const lista = document.getElementById("lista2")
+if(lista) lista.innerHTML = ""
+document.getElementById("profil2_box").style.display = "none"
+document.getElementById("profil2_slot").style.display = "flex"
+updateClearButton("profil2_input")
+renderParametry()
+}
+
+function updateClearButton(inputId){
+const input = document.getElementById(inputId)
+const button = document.querySelector(`.calc-clear-input[data-target="${inputId}"]`)
+if(!input || !button) return
+button.style.display = input.value.trim() ? "inline-flex" : "none"
+}
+
+function clearProfileInput(inputId, listaId){
+if(leftPanelLocked) return
+const input = document.getElementById(inputId)
+const lista = document.getElementById(listaId)
+if(input){
+input.value = ""
+input.focus()
+}
+if(lista){
+lista.innerHTML = ""
+lista.dataset.open = "false"
+}
+updateClearButton(inputId)
+renderParametry()
+}
+
+function toggleParametryBox(){
+if(leftPanelLocked) return
+const box = document.getElementById("parametry_box")
+const btn = document.getElementById("btn_parametry")
+const isVisible = box.style.display === "block"
+
+if(isVisible){
+box.style.display = "none"
+btn.innerText = "Wybierz parametry"
+btn.classList.remove("hide")
+} else {
+box.style.display = "block"
+btn.innerText = "Ukryj parametry"
+btn.classList.add("hide")
+renderParametry()
+}
+}
+
+function getSelectedParametry(){
+const input = document.getElementById("parametry_input")
+if(!input) return parametryWybrane.slice()
+return input.value.split(",").map(x => x.trim()).filter(Boolean)
+}
+
+function sanitizeSelectedParametry(){
+const input = document.getElementById("parametry_input")
+const filtered = getSelectedParametry().filter(p => !isParamBlocked(p))
+if(input){
+input.value = filtered.join(", ")
+}
+return filtered
+}
+
+function getProfileParams(){
+const selectedProfiles = [
+document.getElementById("profil1_input")?.value.trim(),
+document.getElementById("profil2_input")?.value.trim()
+].filter(Boolean)
+
+return new Set(
+selectedProfiles.flatMap(name => (profileParamMap[name] || []).filter(p => !isParamBlocked(p)))
+)
+}
+
+function getSelectedProfiles(){
+return [
+document.getElementById("profil1_input")?.value.trim(),
+document.getElementById("profil2_input")?.value.trim()
+].filter(Boolean)
+}
+
+function getSelectionPreviewData(){
+const blockedSet = getBlockedParametry()
+const selectedProfiles = getSelectedProfiles()
+const selectedSingles = sanitizeSelectedParametry()
+const groupedProfiles = selectedProfiles.map(name => {
+const sourceParams = profileParamMap[name] || []
+return {
+name,
+params: sourceParams.filter(param => !blockedSet.has(normalizeParamName(param))),
+blocked: sourceParams.filter(param => blockedSet.has(normalizeParamName(param))),
+}
+})
+
+const mergedParams = []
+const seen = new Set()
+
+groupedProfiles.forEach(group => {
+group.params.forEach(param => {
+if(seen.has(param)) return
+seen.add(param)
+mergedParams.push(param)
+})
+})
+
+selectedSingles.forEach(param => {
+if(seen.has(param)) return
+seen.add(param)
+mergedParams.push(param)
+})
+
+return {
+selectedProfiles,
+groupedProfiles,
+selectedSingles,
+mergedParams,
+hasSelection: selectedProfiles.length > 0 || selectedSingles.length > 0,
+}
+}
+
+function renderPreviewTagList(items, className = "dil-preview-chip"){
+if(!items.length){
+return '<p class="dil-preview-empty">Brak pozycji.</p>'
+}
+
+return `<div class="dil-preview-chip-list">${items.map(item => `<span class="${className}">✔ ${item}</span>`).join("")}</div>`
+}
+
+function renderSelectionPreview(){
+const container = document.getElementById("selection_preview_state")
+if(!container) return
+
+const preview = getSelectionPreviewData()
+
+if(!preview.hasSelection){
+container.innerHTML = `
+<div class="calc-result-placeholder dil-empty-state dil-preview-empty-state">
+<h3>Podglad roboczy</h3>
+<p>Wybierz profil lub pojedyncze parametry, aby od razu zobaczyc aktualny zestaw badan bez ponownego otwierania list.</p>
+</div>`
+return
+}
+
+const profileSections = preview.groupedProfiles.map(group => `
+<section class="dil-preview-card">
+<div class="dil-preview-card-head">
+<span class="dil-preview-label">Wybrany profil</span>
+<strong>${group.name}</strong>
+</div>
+${renderPreviewTagList(group.params)}
+${group.blocked.length ? `<p class="dil-preview-note">Pominiete przez HIL: ${group.blocked.join(", ")}</p>` : ""}
+</section>`).join("")
+
+container.innerHTML = `
+<div class="dil-preview-layout">
+<section class="dil-preview-card">
+<div class="dil-preview-card-head">
+<span class="dil-preview-label">Wybrane profile</span>
+<strong>${preview.selectedProfiles.length}</strong>
+</div>
+${renderPreviewTagList(preview.selectedProfiles, "dil-preview-chip dil-preview-chip--profile")}
+</section>
+
+${profileSections}
+
+<section class="dil-preview-card">
+<div class="dil-preview-card-head">
+<span class="dil-preview-label">Pojedyncze parametry</span>
+<strong>${preview.selectedSingles.length}</strong>
+</div>
+${renderPreviewTagList(preview.selectedSingles)}
+</section>
+
+<section class="dil-preview-card dil-preview-card--accent">
+<div class="dil-preview-card-head">
+<span class="dil-preview-label">Finalny zestaw roboczy</span>
+<strong>${preview.mergedParams.length}</strong>
+</div>
+<p class="dil-preview-note">Ten zestaw zostanie przekazany do obliczenia po kliknieciu Oblicz.</p>
+${renderPreviewTagList(preview.mergedParams, "dil-preview-chip dil-preview-chip--final")}
+</section>
+</div>`
+}
+
+function toggleParametr(p){
+if(leftPanelLocked) return
+const input = document.getElementById("parametry_input")
+let current = input.value ? input.value.split(",").map(x => x.trim()) : []
+if(current.includes(p)){
+current = current.filter(x => x !== p)
+} else {
+current.push(p)
+}
+input.value = current.join(", ")
+renderParametry()
+}
+
+function renderParametry(){
+const container = document.getElementById("parametry_box")
+if(!container) return
+container.innerHTML = ""
+
+const aktywneParametry = sanitizeSelectedParametry()
+const parametryZProfili = getProfileParams()
+
+parametryList
+    .filter(p => !isParamBlocked(p))
+    .filter(p => !parametryZProfili.has(p))
+    .forEach(p => {
+        let btn = document.createElement("button")
+        btn.type = "button"
+        btn.innerText = p
+        btn.className = "param_btn"
+        if(aktywneParametry.includes(p)){
+            btn.classList.add("active")
+        }
+        btn.onclick = () => toggleParametr(p)
+        container.appendChild(btn)
+    })
+
+renderSelectionPreview()
+}
+
+function initHilSwitches(){
+if(leftPanelLocked) return
+document.querySelectorAll(".hil_switch").forEach(group => {
+const hiddenId = group.dataset.hiddenInput
+const hiddenInput = document.getElementById(hiddenId)
+if(!hiddenInput) return
+
+group.querySelectorAll("button").forEach(button => {
+button.addEventListener("click", function(){
+hiddenInput.value = this.dataset.value
+group.querySelectorAll("button").forEach(btn => btn.classList.remove("active"))
+this.classList.add("active")
+renderParametry()
+})
+})
+})
+}
+
+function syncSelectedNativeInputs(){
+const container = document.getElementById("selected_native_inputs")
+if(!container) return
+container.innerHTML = ""
+
+const uniqueTargets = new Set()
+
+const selectedChips = getVisibleWorkflowChips().filter(chip => {
+const sectionKey = chip.dataset.sectionKey || ""
+return isNativeWorkflowSection(sectionKey) && getSelectedNativeNames().includes(chip.dataset.paramName || "")
+})
+
+selectedChips.forEach(chip => {
+const targets = (chip.dataset.nativeTargets || chip.dataset.paramName || "")
+    .split("|")
+    .map(value => value.trim())
+    .filter(Boolean)
+
+targets.forEach(target => uniqueTargets.add(target))
+})
+
+uniqueTargets.forEach(target => {
+const input = document.createElement("input")
+input.type = "hidden"
+input.name = "selected_native"
+input.value = target
+container.appendChild(input)
+})
+}
+
+function submitDilutionLive(){
+const form = document.getElementById("dilution_form")
+if(!form) return
+syncSelectedNativeInputs()
+syncWorkflowSelectionStateInput()
+form.requestSubmit()
+}
+
+function parseChipVolume(chip){
+const value = Number(chip.dataset.ul || 0)
+return Number.isFinite(value) ? value : 0
+}
+
+function syncWorkflowSelectionStateInput(){
+const input = document.getElementById("workflow_selection_state_input")
+if(input){
+input.value = JSON.stringify(workflowSelectionState)
+}
+
+}
+
+function readSelectedDilutionMap(){
+return workflowSelectionState.dilution
+}
+
+function writeSelectedDilutionMap(selectionMap){
+workflowSelectionState.dilution = selectionMap
+syncWorkflowSelectionStateInput()
+}
+
+function readSelectedNativeMap(){
+return workflowSelectionState.native
+}
+
+function writeSelectedNativeMap(selectionMap){
+workflowSelectionState.native = selectionMap
+syncWorkflowSelectionStateInput()
+}
+
+function getActiveDfMode(){
+return document.getElementById("active_df_mode_input")?.value || initialActiveDfMode || "native"
+}
+
+function isConditionalSection(sectionKey){
+ return ["safe", "review"].includes(sectionKey)
+}
+
+function isDilutionWorkflowSection(sectionKey, mode = getActiveDfMode()){
+ return mode !== "native" && isConditionalSection(sectionKey)
+}
+
+function isNativeWorkflowSection(sectionKey, mode = getActiveDfMode()){
+ return !isDilutionWorkflowSection(sectionKey, mode)
+}
+
+function getSelectedDilutionNames(mode = getActiveDfMode()){
+const selectionMap = readSelectedDilutionMap()
+return Array.isArray(selectionMap[mode]) ? selectionMap[mode] : []
+}
+
+function setSelectedDilutionNames(names, mode = getActiveDfMode()){
+const selectionMap = readSelectedDilutionMap()
+selectionMap[mode] = Array.from(new Set(names.filter(Boolean)))
+writeSelectedDilutionMap(selectionMap)
+}
+
+function getSelectedNativeNames(mode = getActiveDfMode()){
+const selectionMap = readSelectedNativeMap()
+return Array.isArray(selectionMap[mode]) ? selectionMap[mode] : []
+}
+
+function setSelectedNativeNames(names, mode = getActiveDfMode()){
+const selectionMap = readSelectedNativeMap()
+selectionMap[mode] = Array.from(new Set(names.filter(Boolean)))
+writeSelectedNativeMap(selectionMap)
+}
+
+function getActiveSummaryView(){
+return document.querySelector(`[data-df-summary-view="${CSS.escape(getActiveDfMode())}"]`)
+}
+
+function getCurrentNativeUsage(){
+let nativeUsage = 0
+getUniqueSelectedChipEntries().forEach(value => {
+nativeUsage += value
+})
+return nativeUsage
+}
+
+function getCurrentDilutionCapacity(){
+if(getActiveDfMode() === "native") return 0
+const summaryView = getActiveSummaryView()
+if(!summaryView) return 0
+const value = Number(summaryView.dataset.liveDilutionCapacity || 0)
+return Number.isFinite(value) ? value : 0
+}
+
+function getCurrentDilutionEntries(){
+const selectedNames = new Set(getSelectedDilutionNames())
+const selectedEntries = []
+
+getVisibleWorkflowChips().forEach(chip => {
+const sectionKey = chip.dataset.sectionKey || ""
+const paramName = chip.dataset.paramName || ""
+ if(!isDilutionWorkflowSection(sectionKey) || !selectedNames.has(paramName)) return
+
+selectedEntries.push({
+name: paramName,
+ul: parseChipVolume(chip),
+})
+})
+
+return selectedEntries
+}
+
+function getCurrentNativeEntries(){
+const selectedNames = new Set(getSelectedNativeNames())
+const selectedEntries = []
+
+getVisibleWorkflowChips().forEach(chip => {
+const sectionKey = chip.dataset.sectionKey || ""
+const paramName = chip.dataset.paramName || ""
+ if(!isNativeWorkflowSection(sectionKey) || !selectedNames.has(paramName)) return
+
+selectedEntries.push({
+name: paramName,
+ul: parseChipVolume(chip),
+})
+})
+
+return selectedEntries
+}
+
+function getCurrentDilutionUsage(){
+return getCurrentDilutionEntries().reduce((sum, entry) => sum + entry.ul, 0)
+}
+
+function getCurrentRemainingDilutionCapacity(){
+return Math.max(getCurrentDilutionCapacity() - getCurrentDilutionUsage(), 0)
+}
+
+function getCurrentDfFactor(){
+const mode = getActiveDfMode()
+if(!mode || mode === "native") return 1
+
+const parts = String(mode).split(":")
+if(parts.length !== 2) return 1
+
+const right = Number(parts[1])
+return Number.isFinite(right) ? right + 1 : 1
+}
+
+function getCurrentMinimumRequiredForMode(){
+const summaryView = getActiveSummaryView()
+if(!summaryView) return 0
+const value = Number(summaryView.dataset.minimumRequired || 0)
+return Number.isFinite(value) ? value : 0
+}
+
+function getCurrentDilutionSourceReservation(){
+ if(getActiveDfMode() === "native"){
+ return 0
+ }
+
+const deadVolume = getCurrentMinimumRequiredForMode()
+const dilutionUsage = getCurrentDilutionUsage()
+
+if(dilutionUsage <= 0){
+return deadVolume
+}
+
+return Math.max(
+deadVolume,
+roundDownToPipetteTens(Math.ceil((dilutionUsage + deadVolume) / getCurrentDfFactor()))
+)
+}
+
+function roundDownToPipetteTens(value){
+const numeric = Number(value || 0)
+if(!Number.isFinite(numeric) || numeric <= 0) return 0
+return Math.floor(numeric / 10) * 10
+}
+
+function getCurrentRemainingNativeCapacity(){
+return Math.max(dilutionSampleVolume - getCurrentDilutionSourceReservation() - getCurrentNativeUsage(), 0)
+}
+
+function formatInstructionVolume(value){
+const numeric = Number(value || 0)
+if(!Number.isFinite(numeric)) return "0 ul"
+return `${roundDownToPipetteTens(numeric)} ul`
+}
+
+function getWorkflowModeLabel(mode){
+return mode === "native" ? "Bez rozcienczenia" : `DF ${mode}`
+}
+
+function getActiveScenarioLabel(){
+const mode = getActiveDfMode()
+return getWorkflowModeLabel(mode)
+}
+
+function buildWorkflowInstructionData(){
+const nativeEntries = getCurrentNativeEntries()
+const dilutionEntries = getCurrentDilutionEntries()
+const dfFactor = getCurrentDfFactor()
+const sampleVolume = roundDownToPipetteTens(getCurrentDilutionSourceReservation())
+const diluentVolume = roundDownToPipetteTens(Math.max((sampleVolume * dfFactor) - sampleVolume, 0))
+
+return {
+nativeEntries,
+dilutionEntries,
+scenarioLabel: getActiveScenarioLabel(),
+sampleVolume,
+diluentVolume,
+dfFactor,
+showDilutionPreparation: dilutionEntries.length > 0 && dfFactor > 1,
+showDilutionStep: dilutionEntries.length > 0,
+}
+}
+
+function buildWorkflowInstructionText(data = buildWorkflowInstructionData()){
+const lines = []
+
+if(data.nativeEntries.length){
+lines.push("KROK 1 - WYKONAJ BEZ ROZCIENCZENIA")
+data.nativeEntries.forEach(entry => {
+lines.push(`- ${entry.name}`)
+})
+}
+
+if(data.showDilutionPreparation){
+if(lines.length) lines.push("")
+lines.push("KROK 2 - PRZYGOTUJ ROZCIENCZENIE")
+lines.push(`Przygotuj ${data.scenarioLabel}:`)
+lines.push(`- ${formatInstructionVolume(data.sampleVolume)} probki`)
+lines.push(`- ${formatInstructionVolume(data.diluentVolume)} rozcienczalnika`)
+}
+
+if(data.showDilutionStep){
+if(lines.length) lines.push("")
+lines.push("KROK 3 - WYKONAJ Z ROZCIENCZENIA")
+data.dilutionEntries.forEach(entry => {
+lines.push(`- ${entry.name}`)
+})
+}
+
+if(!lines.length){
+lines.push("Brak wybranych pozycji do wygenerowania instrukcji.")
+}
+
+return lines.join("\n")
+}
+
+function renderWorkflowInstructionModal(){
+const modal = document.getElementById("workflow_instruction_modal")
+if(!modal) return
+
+const content = modal.querySelector("[data-instruction-content]")
+const empty = modal.querySelector("[data-instruction-empty]")
+const nativeSection = modal.querySelector("[data-instruction-step='native']")
+const nativeList = modal.querySelector("[data-instruction-list='native']")
+const dilutionPrepSection = modal.querySelector("[data-instruction-step='dilution-prep']")
+const dilutionScenario = modal.querySelector("[data-instruction-value='scenario']")
+const dilutionSample = modal.querySelector("[data-instruction-value='sample']")
+const dilutionDiluent = modal.querySelector("[data-instruction-value='diluent']")
+const dilutionSection = modal.querySelector("[data-instruction-step='dilution']")
+const dilutionList = modal.querySelector("[data-instruction-list='dilution']")
+if(!content || !empty || !nativeSection || !nativeList || !dilutionPrepSection || !dilutionScenario || !dilutionSample || !dilutionDiluent || !dilutionSection || !dilutionList) return
+
+const data = buildWorkflowInstructionData()
+const hasAnyStep = data.nativeEntries.length || data.showDilutionPreparation || data.showDilutionStep
+
+nativeList.innerHTML = ""
+data.nativeEntries.forEach(entry => {
+const item = document.createElement("li")
+item.textContent = entry.name
+nativeList.appendChild(item)
+})
+nativeSection.hidden = !data.nativeEntries.length
+
+dilutionPrepSection.hidden = !data.showDilutionPreparation
+if(data.showDilutionPreparation){
+dilutionScenario.textContent = `Przygotuj ${data.scenarioLabel}:`
+dilutionSample.textContent = formatInstructionVolume(data.sampleVolume)
+dilutionDiluent.textContent = formatInstructionVolume(data.diluentVolume)
+}
+
+dilutionList.innerHTML = ""
+data.dilutionEntries.forEach(entry => {
+const item = document.createElement("li")
+item.textContent = entry.name
+dilutionList.appendChild(item)
+})
+dilutionSection.hidden = !data.showDilutionStep
+
+empty.hidden = Boolean(hasAnyStep)
+content.hidden = !hasAnyStep
+modal.dataset.instructionText = buildWorkflowInstructionText(data)
+}
+
+function openWorkflowInstructionModal(){
+const modal = document.getElementById("workflow_instruction_modal")
+if(!modal) return
+renderWorkflowInstructionModal()
+modal.hidden = false
+document.body.classList.add("dil-modal-open")
+}
+
+function closeWorkflowInstructionModal(){
+const modal = document.getElementById("workflow_instruction_modal")
+if(!modal) return
+modal.hidden = true
+document.body.classList.remove("dil-modal-open")
+}
+
+function copyWorkflowInstruction(){
+const modal = document.getElementById("workflow_instruction_modal")
+const button = document.getElementById("workflow_instruction_copy_btn")
+if(!modal || !button) return
+
+const text = modal.dataset.instructionText || ""
+if(!text.trim()) return
+
+const setCopyButtonState = function(label){
+button.innerText = label
+window.setTimeout(() => {
+button.innerText = "Kopiuj instrukcje"
+}, 1800)
+}
+
+if(navigator.clipboard?.writeText){
+navigator.clipboard.writeText(text).then(() => {
+setCopyButtonState("Skopiowano instrukcje")
+}).catch(() => {
+setCopyButtonState("Nie udalo sie skopiowac instrukcji")
+})
+return
+}
+
+const textarea = document.createElement("textarea")
+textarea.value = text
+textarea.setAttribute("readonly", "readonly")
+textarea.style.position = "fixed"
+textarea.style.opacity = "0"
+document.body.appendChild(textarea)
+textarea.select()
+
+try {
+document.execCommand("copy")
+setCopyButtonState("Skopiowano instrukcje")
+} catch {
+setCopyButtonState("Nie udalo sie skopiowac instrukcji")
+} finally {
+document.body.removeChild(textarea)
+}
+}
+
+function initWorkflowInstructionModal(){
+const modal = document.getElementById("workflow_instruction_modal")
+if(!modal) return
+
+modal.addEventListener("click", function(event){
+if(event.target === modal || event.target.closest("[data-close-workflow-modal]")){
+closeWorkflowInstructionModal()
+}
+})
+
+document.addEventListener("keydown", function(event){
+if(event.key === "Escape" && !modal.hidden){
+closeWorkflowInstructionModal()
+}
+})
+}
+
+function showWorkflowFeedback(message){
+const feedback = document.getElementById("dilution_feedback")
+if(!feedback) return
+
+feedback.textContent = message
+feedback.classList.add("is-visible")
+window.clearTimeout(showWorkflowFeedback.timeoutId)
+showWorkflowFeedback.timeoutId = window.setTimeout(() => {
+feedback.classList.remove("is-visible")
+}, 2200)
+}
+
+function getUniqueSelectedChipEntries(){
+const selected = new Map()
+const selectedNativeNames = new Set(getSelectedNativeNames())
+
+getVisibleWorkflowChips().forEach(chip => {
+const key = chip.dataset.paramName || ""
+const sectionKey = chip.dataset.sectionKey || ""
+ if(!key || selected.has(key) || !selectedNativeNames.has(key) || !isNativeWorkflowSection(sectionKey)) return
+selected.set(key, parseChipVolume(chip))
+})
+
+return selected
+}
+
+function setChipDisabledState(chip, disabled){
+chip.disabled = false
+chip.classList.toggle("is-disabled", disabled)
+chip.setAttribute("aria-disabled", disabled ? "true" : "false")
+const sectionKey = chip.dataset.sectionKey || ""
+
+ if(isDilutionWorkflowSection(sectionKey)){
+chip.dataset.disabledMessage = disabled ? "Przekroczono dostepna objetosc dla tego scenariusza rozcienczenia" : ""
+chip.title = `Dodaj lub usun ${chip.dataset.paramName || ""} z wykonania z rozcienczenia`
+return
+}
+
+chip.dataset.disabledMessage = disabled ? "Niewystarczajaca objetosc bez rozcienczenia" : ""
+chip.title = disabled
+    ? "Niewystarczajaca objetosc bez rozcienczenia"
+    : `Dodaj lub usun ${chip.dataset.paramName || ""} z wykonania bez rozcienczenia`
+}
+
+function setChipSelectionState(chip, className, selected){
+chip.classList.toggle(className, selected)
+chip.setAttribute("aria-pressed", selected ? "true" : "false")
+}
+
+function getVisibleWorkflowChips(){
+return Array.from(document.querySelectorAll(`[data-df-mode-view="${CSS.escape(getActiveDfMode())}"] .dil-chip`))
+}
+
+function getSelectableDilutionNamesForMode(mode = getActiveDfMode()){
+return new Set(
+Array.from(document.querySelectorAll(`[data-df-mode-view="${CSS.escape(mode)}"] .dil-chip`))
+    .filter(chip => isDilutionWorkflowSection(chip.dataset.sectionKey || "", mode))
+    .map(chip => chip.dataset.paramName || "")
+    .filter(Boolean)
+)
+}
+
+function getSelectableNativeNamesForMode(mode = getActiveDfMode()){
+return new Set(
+Array.from(document.querySelectorAll(`[data-df-mode-view="${CSS.escape(mode)}"] .dil-chip`))
+    .filter(chip => isNativeWorkflowSection(chip.dataset.sectionKey || "", mode))
+    .map(chip => chip.dataset.paramName || "")
+    .filter(Boolean)
+)
+}
+
+function syncSelectedNativeState(){
+const validNames = getSelectableNativeNamesForMode()
+const filteredSelection = getSelectedNativeNames().filter(name => validNames.has(name))
+setSelectedNativeNames(filteredSelection)
+const selectedNames = new Set(filteredSelection)
+
+getVisibleWorkflowChips().forEach(chip => {
+const sectionKey = chip.dataset.sectionKey || ""
+ if(!isNativeWorkflowSection(sectionKey)) return
+setChipSelectionState(chip, "is-selected", selectedNames.has(chip.dataset.paramName || ""))
+})
+
+syncSelectedNativeInputs()
+renderNativeWorkflowSummary()
+}
+
+function renderDilutionWorkflowSummary(){
+const summaryView = getActiveSummaryView()
+if(!summaryView) return
+
+const preview = summaryView.querySelector("[data-dilution-workflow-preview]")
+const container = summaryView.querySelector("[data-dilution-workflow-list]")
+const emptyState = summaryView.querySelector("[data-dilution-workflow-empty]")
+const counter = summaryView.querySelector("[data-dilution-workflow-count]")
+if(!preview || !container || !emptyState) return
+
+const selectedEntries = getCurrentDilutionEntries()
+const selectedNames = selectedEntries.map(entry => entry.name)
+preview.textContent = ""
+container.innerHTML = ""
+
+if(counter){
+counter.textContent = String(selectedNames.length)
+}
+
+if(!selectedNames.length){
+emptyState.hidden = false
+preview.textContent = "Brak parametrow w wykonaniu z rozcienczenia"
+return
+}
+
+emptyState.hidden = true
+preview.textContent = selectedNames.slice(0, 3).join(", ") + (selectedNames.length > 3 ? ` +${selectedNames.length - 3}` : "")
+
+selectedEntries.forEach(entry => {
+const chip = document.createElement("span")
+chip.className = "dil-summary-chip"
+chip.textContent = `${entry.name} (${entry.ul} ul)`
+container.appendChild(chip)
+})
+}
+
+function renderNativeWorkflowSummary(){
+const summaryView = getActiveSummaryView()
+if(!summaryView) return
+
+const preview = summaryView.querySelector("[data-native-workflow-preview]")
+const container = summaryView.querySelector("[data-native-workflow-list]")
+const emptyState = summaryView.querySelector("[data-native-workflow-empty]")
+const counter = summaryView.querySelector("[data-native-workflow-count]")
+if(!preview || !container || !emptyState) return
+
+const selectedEntries = getCurrentNativeEntries()
+const selectedNames = selectedEntries.map(entry => entry.name)
+preview.textContent = ""
+container.innerHTML = ""
+
+if(counter){
+counter.textContent = String(selectedNames.length)
+}
+
+if(!selectedNames.length){
+emptyState.hidden = false
+preview.textContent = "Brak parametrow wybranych do wykonania bez rozcienczenia."
+return
+}
+
+emptyState.hidden = true
+preview.textContent = selectedNames.slice(0, 3).join(", ") + (selectedNames.length > 3 ? ` +${selectedNames.length - 3}` : "")
+
+selectedEntries.forEach(entry => {
+const chip = document.createElement("span")
+chip.className = "dil-summary-chip"
+chip.textContent = `${entry.name} (${entry.ul} ul)`
+container.appendChild(chip)
+})
+}
+
+function renderSampleStatusSummary(){
+const summaryView = getActiveSummaryView()
+if(!summaryView) return
+
+const nativeUsageValue = summaryView.querySelector("[data-native-usage-value]")
+const nativeCapacityValue = summaryView.querySelector("[data-native-capacity-value]")
+const dilutionUsageValue = summaryView.querySelector("[data-dilution-usage-value]")
+const dilutionRemainingValue = summaryView.querySelector("[data-dilution-remaining-value]")
+const dilutionExplainValue = summaryView.querySelector("[data-dilution-explain]")
+const liveDilutionCapacity = getCurrentDilutionCapacity()
+const currentDilutionUsage = getCurrentDilutionUsage()
+const finalDilutionVolume = Number(summaryView.dataset.finalDilutionVolume || 0)
+const deadVolume = getCurrentMinimumRequiredForMode()
+const sourceReservation = getCurrentDilutionSourceReservation()
+
+if(nativeUsageValue){
+nativeUsageValue.textContent = `${getCurrentNativeUsage()} ul`
+}
+
+if(nativeCapacityValue){
+nativeCapacityValue.textContent = `${getCurrentRemainingNativeCapacity()} ul`
+}
+
+if(dilutionUsageValue){
+dilutionUsageValue.textContent = `${liveDilutionCapacity} ul`
+}
+
+if(dilutionRemainingValue){
+    dilutionRemainingValue.textContent = `${Math.max(liveDilutionCapacity - currentDilutionUsage, 0)} ul`
+}
+
+if(dilutionExplainValue){
+if(getActiveDfMode() === "native"){
+    dilutionExplainValue.textContent = "W scenariuszu bez rozcienczenia nie jest rezerwowana objetosc na rozcienczenie."
+} else {
+    dilutionExplainValue.textContent = `${finalDilutionVolume} ul po scenariuszu ${getWorkflowModeLabel(getActiveDfMode())} - ${deadVolume} ul martwej = ${liveDilutionCapacity} ul; rezerwacja probki dla tego sposobu wykonania: ${sourceReservation} ul`
+}
+}
+}
+
+function syncDilutionWorkflowSelection(){
+const validNames = getSelectableDilutionNamesForMode()
+const filteredSelection = getSelectedDilutionNames().filter(name => validNames.has(name))
+setSelectedDilutionNames(filteredSelection)
+const selectedNames = new Set(filteredSelection)
+
+getVisibleWorkflowChips().forEach(chip => {
+ const isDilutionSection = isDilutionWorkflowSection(chip.dataset.sectionKey || "")
+if(!isDilutionSection) return
+setChipSelectionState(chip, "is-workflow-selected", selectedNames.has(chip.dataset.paramName || ""))
+})
+
+renderDilutionWorkflowSummary()
+renderSampleStatusSummary()
+updateDynamicChipBlocking()
+}
+
+function toggleDilutionWorkflow(paramName){
+const currentSelection = new Set(getSelectedDilutionNames())
+if(currentSelection.has(paramName)){
+currentSelection.delete(paramName)
+} else {
+const chip = getVisibleWorkflowChips().find(candidate => candidate.dataset.paramName === paramName)
+const requestedVolume = chip ? parseChipVolume(chip) : 0
+if(requestedVolume > getCurrentRemainingDilutionCapacity()){
+showWorkflowFeedback("Przekroczono dostepna objetosc dla tego scenariusza rozcienczenia")
+updateDynamicChipBlocking()
+return
+}
+currentSelection.add(paramName)
+}
+
+setSelectedDilutionNames(Array.from(currentSelection))
+syncDilutionWorkflowSelection()
+}
+
+function updateDynamicChipBlocking(){
+const remainingNativeCapacity = getCurrentRemainingNativeCapacity()
+const remainingDilutionCapacity = getCurrentRemainingDilutionCapacity()
+const selectedNames = new Set(Array.from(getUniqueSelectedChipEntries().keys()))
+const selectedDilutionNames = new Set(getSelectedDilutionNames())
+
+document.querySelectorAll(".dil-chip").forEach(chip => {
+const sectionKey = chip.dataset.sectionKey || ""
+ if(isDilutionWorkflowSection(sectionKey)){
+const chipUl = parseChipVolume(chip)
+const isSelected = selectedDilutionNames.has(chip.dataset.paramName || "")
+setChipDisabledState(chip, !isSelected && chipUl > remainingDilutionCapacity)
+return
+}
+
+const paramName = chip.dataset.paramName || ""
+const chipUl = parseChipVolume(chip)
+const isSelected = selectedNames.has(paramName)
+const shouldDisable = !isSelected && chipUl > remainingNativeCapacity
+
+setChipDisabledState(chip, shouldDisable)
+})
+
+renderSampleStatusSummary()
+}
+
+function toggleSelectedNative(paramName){
+const chips = getVisibleWorkflowChips().filter(chip => chip.dataset.paramName === paramName)
+if(!chips.length) return
+if(chips[0].classList.contains("is-disabled")){
+showWorkflowFeedback("Niewystarczajaca objetosc bez rozcienczenia")
+return
+}
+const shouldSelect = !chips[0].classList.contains("is-selected")
+if(shouldSelect){
+const requestedVolume = parseChipVolume(chips[0])
+if(requestedVolume > getCurrentRemainingNativeCapacity()){
+showWorkflowFeedback("Niewystarczajaca objetosc bez rozcienczenia")
+updateDynamicChipBlocking()
+return
+}
+}
+
+const currentSelection = new Set(getSelectedNativeNames())
+if(shouldSelect){
+currentSelection.add(paramName)
+} else {
+currentSelection.delete(paramName)
+}
+
+setSelectedNativeNames(Array.from(currentSelection))
+syncSelectedNativeState()
+updateDynamicChipBlocking()
+submitDilutionLive()
+}
+
+function handleWorkflowChipClick(chip){
+const sectionKey = chip.dataset.sectionKey || ""
+const paramName = chip.dataset.paramName || ""
+if(!paramName) return
+
+ if(isDilutionWorkflowSection(sectionKey)){
+toggleDilutionWorkflow(paramName)
+return
+}
+
+toggleSelectedNative(paramName)
+}
+
+function initSelectedNative(){
+document.querySelectorAll(".dil-chip").forEach(chip => {
+chip.addEventListener("click", function(){
+if(chip.classList.contains("is-disabled")){
+showWorkflowFeedback(chip.dataset.disabledMessage || "Niewystarczajaca objetosc bez rozcienczenia")
+return
+}
+handleWorkflowChipClick(chip)
+})
+})
+setSelectedNativeNames(
+Array.from(document.querySelectorAll(`[data-df-mode-view="${CSS.escape(getActiveDfMode())}"] .dil-chip.is-selected`))
+    .map(chip => chip.dataset.paramName || "")
+    .filter(Boolean)
+)
+syncSelectedNativeInputs()
+syncSelectedNativeState()
+syncDilutionWorkflowSelection()
+updateDynamicChipBlocking()
+}
+
+function initDilutionSubmitButton(){
+const form = document.getElementById("dilution_form")
+const button = document.getElementById("calc_submit_btn")
+
+if(!form || !button || leftPanelLocked) return
+
+button.disabled = false
+button.classList.remove("is-disabled")
+button.setAttribute("aria-disabled", "false")
+
+form.addEventListener("submit", function(){
+button.disabled = true
+button.classList.add("is-disabled")
+button.innerText = "Obliczanie..."
+button.setAttribute("aria-disabled", "true")
+})
+}
+
+function updateSummaryDetailsLabel(details){
+const label = details.querySelector("[data-details-label]")
+if(!label) return
+label.textContent = details.open ? "Zwin liste" : "Rozwin liste"
+}
+
+function collapseSummaryDetails(mode = getActiveDfMode()){
+const activeSummaryView = document.querySelector(`[data-df-summary-view="${CSS.escape(mode)}"]`)
+if(!activeSummaryView) return
+
+activeSummaryView.querySelectorAll(".dil-summary-details").forEach(details => {
+details.open = false
+updateSummaryDetailsLabel(details)
+})
+}
+
+function initSummaryDetails(){
+document.querySelectorAll(".dil-summary-details").forEach(details => {
+details.open = false
+updateSummaryDetailsLabel(details)
+details.addEventListener("toggle", function(){
+updateSummaryDetailsLabel(details)
+})
+})
+}
+
+function setActiveDfMode(mode){
+const hiddenInput = document.getElementById("active_df_mode_input")
+if(hiddenInput){
+hiddenInput.value = mode
+}
+
+document.querySelectorAll(".dil-df-pill").forEach(button => {
+button.classList.toggle("is-active", button.dataset.dfMode === mode)
+})
+
+document.querySelectorAll("[data-df-mode-view]").forEach(view => {
+view.classList.toggle("is-hidden", view.dataset.dfModeView !== mode)
+})
+
+document.querySelectorAll("[data-df-summary-view]").forEach(view => {
+view.classList.toggle("is-hidden", view.dataset.dfSummaryView !== mode)
+})
+
+collapseSummaryDetails(mode)
+syncSelectedNativeState()
+syncDilutionWorkflowSelection()
+updateDynamicChipBlocking()
+}
+
+function initDfModeSelector(){
+const buttons = Array.from(document.querySelectorAll(".dil-df-pill"))
+if(!buttons.length) return
+
+buttons.forEach(button => {
+button.addEventListener("click", function(){
+setActiveDfMode(button.dataset.dfMode)
+})
+})
+
+const availableModes = new Set(buttons.map(button => button.dataset.dfMode))
+const preferredMode = availableModes.has(initialActiveDfMode)
+    ? initialActiveDfMode
+    : buttons.find(button => button.classList.contains("is-active"))?.dataset.dfMode
+const initialMode = preferredMode || buttons[0].dataset.dfMode
+setActiveDfMode(initialMode)
+}
+
+document.addEventListener("DOMContentLoaded", function(){
+const parametryInput = document.getElementById("parametry_input")
+if(parametryWybrane.length > 0 && parametryInput && !parametryInput.value.trim()){
+    const box = document.getElementById("parametry_box")
+    const btn = document.getElementById("btn_parametry")
+    parametryInput.value = parametryWybrane.join(", ")
+    if(box && btn){
+        box.style.display = "block"
+        btn.innerText = "Ukryj parametry"
+        btn.classList.add("hide")
+    }
+}
+
+document.addEventListener("click", function(event){
+if(event.target.closest(".calc-input-wrap") || event.target.closest(".calc-app .lista")) return
+zamknijWszystkieListy()
+})
+
+document.addEventListener("keydown", function(event){
+if(event.key === "Escape"){
+    zamknijWszystkieListy()
+}
+})
+
+updateClearButton("profil1_input")
+updateClearButton("profil2_input")
+renderParametry()
+renderSelectionPreview()
+initHilSwitches()
+initSelectedNative()
+initDilutionSubmitButton()
+initSummaryDetails()
+initDfModeSelector()
+initWorkflowInstructionModal()
+})
+</script>
+
+<style>
+.content {
+    min-height: calc(100vh - 72px);
+    height: auto;
+    padding: 84px 16px 16px;
+    box-sizing: border-box;
+    overflow: visible;
+}
+
+.calc-app {
+    width: 100%;
+    max-width: none;
+    min-height: calc(100vh - 88px);
+    height: auto;
+    margin-top: -12px;
+    padding: 10px 12px !important;
+    border-radius: 18px !important;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.07) !important;
+    box-sizing: border-box;
+    background: var(--bg-panel);
+    overflow: visible;
+}
+
+.calc-app .dil-preview-layout {
+    display: grid;
+    gap: 16px;
+}
+
+.calc-app .dil-preview-card {
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: 18px;
+    padding: 18px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.96));
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+.calc-app .dil-preview-card--accent {
+    border-color: rgba(14, 116, 144, 0.24);
+    background: linear-gradient(180deg, rgba(240, 253, 250, 0.98), rgba(236, 254, 255, 0.95));
+}
+
+.calc-app .dil-preview-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.calc-app .dil-preview-label {
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #475569;
+}
+
+.calc-app .dil-preview-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.calc-app .dil-preview-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.calc-app .dil-preview-chip--profile {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.calc-app .dil-preview-chip--final {
+    background: #ccfbf1;
+    color: #0f766e;
+}
+
+.calc-app .dil-preview-note,
+.calc-app .dil-preview-empty {
+    margin: 12px 0 0;
+    color: #475569;
+}
+
+.calc-app .dil-preview-empty-state {
+    min-height: 260px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+}
+
+.container.calc-app {
+    padding-bottom: 0;
+}
+
+.calc-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: auto;
+    min-height: 0;
+}
+
+.calc-form-card {
+    display: flex !important;
+    flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+}
+
+.calc-column,
+.calc-panel-input,
+.calc-panel-results,
+.calc-panel-crm {
+    min-width: 0;
+    width: 100%;
+    min-height: 0;
+}
+
+.calc-column {
+    display: flex;
+    overflow: visible;
+}
+
+.calc-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.06);
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+}
+
+.calc-panel-input {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    position: relative;
+    padding-bottom: 86px;
+}
+
+.calc-panel-highlight {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow: 0 20px 40px rgba(37, 99, 235, 0.12);
+}
+
+.calc-panel-heading,
+.calc-section-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.calc-panel-kicker,
+.calc-section-kicker,
+.calc-panel-note,
+.calc-section-note {
+    display: none;
+}
+
+.calc-panel-title,
+.calc-section-title,
+.calc-info-card h3 {
+    margin: 0;
+    color: var(--text);
+}
+
+.calc-panel-title {
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.calc-section-title {
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.calc-panel-stack,
+.calc-result-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    gap: 8px;
+    min-height: 0;
+    overflow: visible;
+    padding-right: 2px;
+    padding-bottom: 18px;
+}
+
+.calc-panel-crm .calc-panel-stack {
+    overflow: visible;
+    padding-bottom: 24px;
+}
+
+.calc-panel-crm .calc-result-panel {
+    flex: 0 0 auto;
+    overflow: visible;
+    padding-bottom: 24px;
+}
+
+.dil-mode-view {
+    min-height: 0;
+}
+
+.dil-df-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    padding: 2px 0 10px;
+    background: linear-gradient(180deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--bg-elevated) 92%, transparent) 100%);
+}
+
+.dil-df-pill {
+    border: 1px solid color-mix(in srgb, var(--border-soft) 78%, var(--green) 22%);
+    background: #ffffff;
+    color: var(--text-soft);
+    border-radius: 999px;
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.dil-df-pill.is-active {
+    color: #0f5132;
+    border-color: color-mix(in srgb, var(--green) 68%, white 32%);
+    background: color-mix(in srgb, var(--green) 16%, white 84%);
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.dil-mode-view.is-hidden,
+.dil-mode-summary.is-hidden {
+    display: none !important;
+}
+
+.dil-modal-open {
+    overflow: hidden;
+}
+
+.dil-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(15, 23, 42, 0.38);
+    backdrop-filter: blur(2px);
+}
+
+.dil-modal-overlay[hidden] {
+    display: none !important;
+}
+
+.dil-modal {
+    width: min(640px, 100%);
+    max-height: min(86vh, 760px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px;
+    border: 1px solid var(--green-border);
+    background: linear-gradient(180deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--green-soft) 22%, var(--bg-elevated) 78%) 100%);
+    box-shadow: 0 28px 64px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+}
+
+.dil-modal-header,
+.dil-modal-footer {
+    padding: 16px 18px;
+    background: color-mix(in srgb, var(--bg-elevated) 92%, white 8%);
+}
+
+.dil-modal-header {
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.dil-modal-footer {
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.dil-modal-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.dil-modal-subtitle {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.dil-modal-body {
+    padding: 16px 18px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dil-instruction-step {
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--green-border);
+    background: color-mix(in srgb, var(--green-soft) 22%, var(--bg-elevated) 78%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.dil-instruction-step h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.dil-instruction-step p {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.dil-instruction-list {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text);
+}
+
+.dil-instruction-list li {
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.dil-instruction-empty {
+    margin: 0;
+    padding: 16px;
+    border-radius: 16px;
+    border: 1px dashed var(--border-soft);
+    background: color-mix(in srgb, var(--bg-elevated) 92%, white 8%);
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+@media (max-width: 1180px) {
+    .dil-df-toolbar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.calc-panel-actions {
+    margin-top: 0;
+    padding: 10px 0 0;
+    flex-shrink: 0;
+    z-index: 8;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bg-elevated) 18%, transparent) 0%, var(--bg-elevated) 22%, var(--bg-elevated) 100%) !important;
+    box-shadow: 0 -14px 24px color-mix(in srgb, var(--bg-elevated) 94%, transparent) !important;
+    border-top: 1px solid var(--border-soft);
+    min-height: 64px;
+    display: flex;
+    align-items: flex-end;
+}
+
+.calc-column-input .calc-panel-actions {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    display: none;
+}
+
+.calc-submit-row {
+    display: flex;
+    width: 100%;
+    flex: 1 1 auto;
+}
+
+.dil-inline-actions {
+    display: flex;
+    width: 100%;
+    padding-top: 8px;
+}
+
+.dil-summary-actions {
+    display: flex;
+    width: 100%;
+    padding-top: 10px;
+}
+
+.dil-summary-actions .btn-secondary {
+    width: 100% !important;
+}
+
+.dil-inline-actions .btn-primary {
+    width: 100%;
+}
+
+.calc-app .calc-submit-row .btn-primary {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid var(--green) !important;
+    border-radius: 12px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--green) 92%, white 8%) 0%, var(--green-strong) 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 14px 28px color-mix(in srgb, var(--green) 24%, transparent) !important;
+}
+
+.calc-app .calc-submit-row .btn-primary:hover {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--green) 86%, white 14%) 0%, var(--green) 100%) !important;
+}
+
+.calc-section,
+.calc-info-card,
+.calc-meta-card,
+.calc-panel-actions,
+.calc-app #parametry_box,
+.calc-app .lista,
+.calc-app .search_box,
+.dil-accordion,
+.dil-result-row,
+.dil-chip,
+.dil-summary-status {
+    background: var(--bg-elevated) !important;
+    border-color: var(--border-soft) !important;
+    color: var(--text) !important;
+}
+
+.calc-section {
+    padding: 10px;
+    border: 1px solid #edf2f7;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.calc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+}
+
+.calc-field label {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.calc-app .search_box {
+    margin: 0 !important;
+    min-height: 34px;
+    padding: 7px 10px !important;
+    border-radius: 10px !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.calc-app .search_box:focus {
+    outline: none;
+    border-color: var(--green) !important;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 18%, transparent) !important;
+}
+
+.calc-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+
+.calc-stack,
+.calc-profile-side,
+.calc-profile-secondary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.calc-profile-secondary {
+    display: none;
+}
+
+.calc-profile-field-head {
+    min-height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.calc-profile-toggle-slot .calc-profile-field-head label {
+    visibility: hidden;
+}
+
+.calc-input-wrap {
+    position: relative;
+    overflow: hidden;
+    border-radius: 10px;
+}
+
+.calc-input-wrap .search_box {
+    padding-right: 34px !important;
+}
+
+.calc-clear-input {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    width: 20px !important;
+    min-height: 20px !important;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    border: none !important;
+    background: #e8eef8 !important;
+    color: #1e3a8a !important;
+}
+
+.calc-app .lista {
+    margin: 0;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 110px;
+    overflow: auto;
+    z-index: 30;
+    border: 1px solid #dbe4f0;
+    border-radius: 12px;
+}
+
+.calc-app .lista:empty {
+    display: none;
+}
+
+.calc-app .lista div {
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.25;
+}
+
+.calc-app .lista div:hover {
+    background: var(--green-soft) !important;
+}
+
+.calc-hil-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+}
+
+.calc-app .hil_group {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    padding: 6px 7px;
+    border: 1px solid #dbe4f0;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+.calc-app .hil_group label {
+    min-width: 0;
+    font-size: 9px;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0;
+}
+
+.calc-app .hil_switch {
+    width: 100%;
+    padding: 3px !important;
+    gap: 3px !important;
+    background: #e8eef8 !important;
+    border-radius: 999px !important;
+}
+
+.calc-app .hil_switch button,
+.calc-app .param_btn,
+.btn-secondary,
+.btn-neutral {
+    background: var(--bg-elevated) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+
+.calc-app .hil_switch button {
+    flex: 1 1 auto !important;
+    min-height: 22px;
+    padding: 3px 5px !important;
+    border-radius: 999px !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+}
+
+.calc-app .hil_switch button.active,
+.btn-primary,
+.calc-app .param_btn.active {
+    background: var(--green) !important;
+    border-color: var(--green) !important;
+    color: #ffffff !important;
+}
+
+.calc-app .param_btn.active {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff 28%, transparent), 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent), 0 10px 20px color-mix(in srgb, var(--green) 18%, transparent);
+}
+
+.calc-app #parametry_box {
+    margin-top: 0;
+    padding: 8px;
+    max-height: 112px;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.calc-app .param_btn {
+    margin: 3px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    box-shadow: none;
+    min-height: 0;
+    font-size: 11px;
+}
+
+.calc-app button {
+    min-height: 34px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.calc-app button:hover {
+    transform: translateY(-1px);
+}
+
+.btn-primary {
+    width: 100%;
+    box-shadow: 0 16px 28px color-mix(in srgb, var(--green) 24%, transparent);
+}
+
+.btn-secondary,
+.btn-neutral {
+    width: 100%;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08);
+}
+
+.dil-summary-sticky {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 8px;
+}
+
+.calc-panel-crm .calc-reset-link {
+    display: block;
+    flex: 0 0 auto;
+}
+
+.dil-inline-feedback {
+    display: none;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #fecaca;
+    background: linear-gradient(180deg, #fff7f7 0%, #ffe9e9 100%);
+    color: #991b1b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dil-inline-feedback.is-visible {
+    display: block;
+}
+
+.calc-sample-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.calc-meta-card {
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--green-border);
+    background: linear-gradient(180deg, var(--bg-elevated) 0%, color-mix(in srgb, var(--green-soft) 34%, var(--bg-elevated) 66%) 100%) !important;
+}
+
+.calc-meta-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.calc-meta-value {
+    display: block;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.calc-meta-note {
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--text-muted);
+}
+
+.dil-summary-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dil-summary-status {
+    padding: 10px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: var(--bg-muted);
+}
+
+.dil-summary-status strong {
+    display: block;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--text);
+}
+
+.dil-summary-status span {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-muted);
+}
+
+.calc-breakdown-pill,
+.dil-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    color: var(--green-strong);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.calc-info-card {
+    padding: 10px;
+    border: 1px solid #edf2f7;
+    border-radius: 12px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
+.calc-range-text {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text);
+}
+
+.calc-volume-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.calc-volume-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 10px;
+    background: var(--bg-muted);
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+.calc-volume-row strong {
+    color: var(--text);
+}
+
+.calc-volume-row-total {
+    background: color-mix(in srgb, var(--green-soft) 52%, var(--bg-elevated) 48%) !important;
+    border: 1px solid var(--green-border);
+}
+
+.dil-section-heading {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.dil-chip-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.dil-chip {
+    min-height: 60px;
+    padding: 7px;
+    border: 1px solid var(--border);
+    border-radius: 12px !important;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    box-shadow: none;
+    min-width: 0;
+    position: relative;
+}
+
+.dil-chip:disabled,
+.dil-chip.is-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    border-color: #d1d5db !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+.dil-chip:disabled:hover,
+.dil-chip.is-disabled:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+.dil-chip.is-selected {
+    box-shadow: inset 0 0 0 2px var(--green), 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent);
+}
+
+.dil-chip.is-workflow-selected {
+    border-color: #0f766e !important;
+    background: linear-gradient(180deg, #f1fffd 0%, #daf6f1 100%) !important;
+    box-shadow: inset 0 0 0 2px #0f766e, 0 0 0 4px rgba(15, 118, 110, 0.12);
+}
+
+.dil-chip--safe {
+    border-color: #86efac !important;
+    background: linear-gradient(180deg, #f7fff8 0%, #eafbf0 100%) !important;
+}
+
+.dil-chip--review {
+    border-color: #fcd34d !important;
+    background: linear-gradient(180deg, #fffdf5 0%, #fff7d6 100%) !important;
+}
+
+.dil-chip--blocked {
+    border-color: #fca5a5 !important;
+    background: linear-gradient(180deg, #fff6f6 0%, #ffe5e5 100%) !important;
+}
+
+.dil-chip--native {
+    border-color: #93c5fd !important;
+    background: linear-gradient(180deg, #f5f9ff 0%, #e4efff 100%) !important;
+}
+
+.dil-chip-header,
+.dil-chip-meta {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.dil-chip-name {
+    font-size: 10px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.dil-chip-toggle {
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.85);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    font-size: 8px;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
+    line-height: 1.2;
+}
+
+.dil-chip.is-selected .dil-chip-toggle {
+    background: var(--green);
+    color: #ffffff;
+    border-color: var(--green);
+}
+
+.dil-chip-meta {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    font-size: 9px;
+    font-weight: 700;
+    color: #475569;
+}
+
+.dil-chip-meta span:last-child {
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.dil-chip-selected-indicator {
+    display: none;
+    align-self: flex-start;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #0f172a;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+}
+
+.dil-chip.is-selected .dil-chip-selected-indicator,
+.dil-chip.is-workflow-selected .dil-chip-selected-indicator {
+    display: inline-flex;
+}
+
+.dil-chip.is-workflow-selected .dil-chip-toggle {
+    background: #0f766e;
+    color: #ffffff;
+    border-color: #0f766e;
+}
+
+.dil-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.dil-summary-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dil-summary-label {
+    display: inline-flex;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.dil-summary-headline {
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--text);
+}
+
+.dil-summary-counter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    color: var(--green-strong);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.dil-summary-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.dil-summary-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fbff;
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dil-summary-chip--more {
+    border-color: var(--green-border);
+    background: var(--green-soft);
+    color: var(--green-strong);
+}
+
+.dil-summary-details {
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: var(--bg-muted);
+    overflow: hidden;
+}
+
+.dil-summary-details summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+}
+
+.dil-summary-details summary::-webkit-details-marker {
+    display: none;
+}
+
+.dil-summary-details-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text);
+    flex-shrink: 0;
+}
+
+.dil-summary-details-preview {
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: right;
+}
+
+.dil-summary-details-body {
+    padding: 0 12px 12px;
+}
+
+.dil-summary-empty,
+.dil-summary-footnote {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+.dil-chip-reason {
+    display: none;
+    font-size: 9px;
+    font-weight: 700;
+    color: #991b1b;
+    line-height: 1.1;
+    overflow: hidden;
+}
+
+.dil-chip:disabled .dil-chip-reason,
+.dil-chip.is-disabled .dil-chip-reason {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.dil-accordion-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dil-accordion {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.dil-accordion--safe {
+    border-color: #86efac !important;
+}
+
+.dil-accordion--review {
+    border-color: #fcd34d !important;
+}
+
+.dil-accordion--blocked {
+    border-color: #fca5a5 !important;
+}
+
+.dil-accordion--native_required {
+    border-color: #93c5fd !important;
+}
+
+.dil-accordion summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    font-weight: 800;
+    color: var(--text);
+}
+
+.dil-accordion summary::-webkit-details-marker {
+    display: none;
+}
+
+.dil-accordion-summary-main,
+.dil-accordion-summary-side,
+.dil-accordion-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dil-accordion-summary-main {
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+}
+
+.dil-accordion-title-row {
+    gap: 6px;
+}
+
+.dil-accordion-summary-text {
+    font-size: 11px;
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.dil-accordion-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.dil-accordion--safe .dil-accordion-dot {
+    color: #16a34a;
+}
+
+.dil-accordion--review .dil-accordion-dot {
+    color: #ca8a04;
+}
+
+.dil-accordion--blocked .dil-accordion-dot {
+    color: #dc2626;
+}
+
+.dil-accordion--native_required .dil-accordion-dot {
+    color: #2563eb;
+}
+
+.dil-accordion-chevron {
+    font-size: 16px;
+    line-height: 1;
+    color: var(--text-muted);
+    transition: transform 0.2s ease;
+}
+
+.dil-accordion[open] .dil-accordion-chevron {
+    transform: rotate(45deg);
+}
+
+.dil-accordion-body {
+    padding: 0 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dil-result-row {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.dil-result-row-main,
+.dil-result-row-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dil-result-row-main strong {
+    color: var(--text);
+    font-size: 12px;
+}
+
+.dil-result-row-meta {
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+}
+
+.dil-empty-state {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dil-empty-state p,
+.debug-empty {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+@media (min-width: 1024px) {
+    .calc-app .calc-form-card {
+        display: grid !important;
+        grid-template-columns: minmax(300px, 0.9fr) minmax(390px, 1.02fr) minmax(300px, 0.82fr);
+        gap: 14px;
+        align-items: stretch;
+        width: 100%;
+    }
+
+    .calc-app .calc-form-card.calc-form-card--precalc {
+        grid-template-columns: minmax(300px, 0.9fr) minmax(720px, 1.84fr);
+    }
+
+    .calc-panel,
+    .calc-panel-input,
+    .calc-panel-results,
+    .calc-panel-crm,
+    .calc-column {
+        height: auto;
+        min-height: 0;
+    }
+
+    .calc-panel-input .calc-panel-stack {
+        padding-bottom: 88px;
+        overflow: visible;
+    }
+}
+
+@media (max-width: 1270px) {
+    .dil-chip-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .content {
+        height: auto;
+        overflow: auto;
+    }
+
+    .calc-app {
+        height: auto;
+        min-height: calc(100vh - 96px);
+        margin-top: -8px;
+        padding: 10px !important;
+        overflow: visible;
+    }
+
+    .calc-panel-input {
+        padding-bottom: 12px;
+    }
+
+    .calc-column-input .calc-panel-actions {
+        position: relative;
+        left: auto;
+        right: auto;
+        bottom: auto;
+    }
+
+    .calc-profile-grid,
+    .calc-sample-meta {
+        grid-template-columns: 1fr;
+    }
+
+    .dil-chip-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .dil-chip-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .calc-panel,
+    .calc-section {
+        padding: 10px;
+    }
+
+    .dil-modal-overlay {
+        padding: 10px;
+        align-items: flex-start;
+    }
+
+    .dil-modal {
+        width: 100%;
+        max-height: calc(100vh - 20px);
+    }
+
+    .dil-modal-footer {
+        flex-direction: column-reverse;
+    }
+
+    .dil-modal-footer .btn-success,
+    .dil-modal-footer .btn-neutral {
+        width: 100% !important;
+    }
+}
+</style>
+
+{% set ui = ui_model %}
+{% set show_ui = ui and wynik %}
+
+<div class="container calc-app">
+<div class="calc-shell">
+<form method="post" action="/rozcienczenia" class="calc-form-card{% if not show_ui %} calc-form-card--precalc{% endif %}" id="dilution_form">
+<div class="calc-column calc-column-input">
+<div class="calc-panel calc-panel-input{% if left_panel_locked %} is-locked{% endif %}">
+<div class="calc-panel-heading">
+<p class="calc-panel-kicker">Panel 1</p>
+<h3 class="calc-panel-title">Dane i konfiguracja</h3>
+<p class="calc-panel-note">Probka, profile, pojedyncze parametry i HIL.</p>
+</div>
+
+<div class="calc-panel-stack">
+<section class="calc-section">
+<div class="calc-section-heading">
+<p class="calc-section-kicker">Probka</p>
+<h3 class="calc-section-title">Dane probki</h3>
+</div>
+<div class="calc-field">
+<label for="barcode_input">Kod kreskowy</label>
+<input type="text" id="barcode_input" class="search_box" name="barcode" value="{{ barcode | default('') }}" placeholder="Zeskanuj kod kreskowy..." autocomplete="off" {% if left_panel_locked %}disabled{% endif %}>
+</div>
+<div class="calc-field">
+<label for="sample_volume">Objetosc probki (ul)</label>
+<input type="number" id="sample_volume" class="search_box" name="objetosc" value="{{ objetosc or '' }}" required autocomplete="off" {% if left_panel_locked %}disabled{% endif %}>
+</div>
+</section>
+
+<section class="calc-section">
+<div class="calc-section-heading">
+<p class="calc-section-kicker">Profile</p>
+<h3 class="calc-section-title">Profile badan</h3>
+</div>
+
+<div class="calc-profile-grid">
+<div class="calc-stack">
+<div class="calc-field">
+<div class="calc-profile-field-head">
+<label>Profil 1</label>
+</div>
+<div class="calc-input-wrap">
+<input type="text" name="profil1" id="profil1_input" class="search_box" value="{{ profil1 or '' }}" placeholder="Wpisz nazwe profilu..." autocomplete="off" onclick="pokazListe('profil1_input','lista1')" onkeyup="filtruj(event,'profil1_input','lista1')" oninput="updateClearButton('profil1_input')">
+<button type="button" class="calc-clear-input" data-target="profil1_input" onclick="clearProfileInput('profil1_input','lista1')" aria-label="Wyczysc profil 1">&times;</button>
+</div>
+<div id="lista1" class="lista"></div>
+</div>
+</div>
+
+<div class="calc-profile-side">
+<div id="profil2_slot" class="calc-profile-toggle-slot" style="{% if profil2 %}display:none;{% else %}display:flex;{% endif %}">
+<div class="calc-field">
+<div class="calc-profile-field-head">
+<label>Profil 2</label>
+</div>
+<div class="calc-input-wrap calc-input-button-wrap">
+<button type="button" id="btn_profil2" class="btn_add_profile btn-secondary" onclick="pokazProfil2()">+ Dodaj drugi profil</button>
+</div>
+</div>
+</div>
+
+<div id="profil2_box" class="calc-profile-secondary" style="{% if profil2 %}display:flex;{% else %}display:none;{% endif %}">
+<div class="calc-field">
+<div class="calc-profile-field-head">
+<label>Profil 2</label>
+<div class="calc-profile-topbar">
+<button type="button" class="btn-secondary" onclick="usunProfil2()">Ukryj drugi profil</button>
+</div>
+</div>
+<div class="calc-input-wrap">
+<input type="text" name="profil2" id="profil2_input" class="search_box" value="{{ profil2 or '' }}" placeholder="Wpisz nazwe profilu..." autocomplete="off" onclick="pokazListe('profil2_input','lista2')" onkeyup="filtruj(event,'profil2_input','lista2')" oninput="updateClearButton('profil2_input')">
+<button type="button" class="calc-clear-input" data-target="profil2_input" onclick="clearProfileInput('profil2_input','lista2')" aria-label="Wyczysc profil 2">&times;</button>
+</div>
+<div id="lista2" class="lista"></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="calc-section">
+<div class="calc-section-heading">
+<p class="calc-section-kicker">Dodatkowe</p>
+<h3 class="calc-section-title">Pojedyncze parametry</h3>
+</div>
+<button type="button" id="btn_parametry" class="btn_add_profile btn-secondary" onclick="toggleParametryBox()">Wybierz parametry</button>
+<input type="hidden" id="parametry_input" name="parametry_input" value="{{ parametry_wybrane | join(', ') }}">
+<div id="parametry_box" style="display:none;"></div>
+</section>
+
+<section class="calc-section">
+<div class="calc-section-heading">
+<p class="calc-section-kicker">Jakosc</p>
+<h3 class="calc-section-title">Jakosc probki (HIL)</h3>
+</div>
+<input type="hidden" name="hemolysis" id="hemolysis_hidden" value="{{ hemolysis or 'none' }}">
+<input type="hidden" name="lipemia" id="lipemia_hidden" value="{{ lipemia or 'none' }}">
+<input type="hidden" name="icterus" id="icterus_hidden" value="{{ icterus or 'absent' }}">
+
+<div class="hil_toolbar calc-hil-grid">
+<div class="hil_group">
+<label>HEMOLIZA</label>
+<div class="hil_switch" data-hidden-input="hemolysis_hidden">
+<button type="button" data-value="none" class="{% if (hemolysis or 'none') == 'none' %}active{% endif %}">Brak</button>
+<button type="button" data-value="mild" class="{% if hemolysis == 'mild' %}active{% endif %}">Lagodna</button>
+<button type="button" data-value="high" class="{% if hemolysis == 'high' %}active{% endif %}">Duza</button>
+</div>
+</div>
+<div class="hil_group">
+<label>LIPEMIA</label>
+<div class="hil_switch" data-hidden-input="lipemia_hidden">
+<button type="button" data-value="none" class="{% if (lipemia or 'none') == 'none' %}active{% endif %}">Brak</button>
+<button type="button" data-value="mild" class="{% if lipemia == 'mild' %}active{% endif %}">Lagodna</button>
+<button type="button" data-value="high" class="{% if lipemia == 'high' %}active{% endif %}">Duza</button>
+</div>
+</div>
+<div class="hil_group">
+<label>IKTERIA</label>
+<div class="hil_switch" data-hidden-input="icterus_hidden">
+<button type="button" data-value="absent" class="{% if (icterus or 'absent') == 'absent' %}active{% endif %}">Brak</button>
+<button type="button" data-value="present" class="{% if icterus == 'present' %}active{% endif %}">Obecna</button>
+</div>
+</div>
+</div>
+</section>
+
+<div class="dil-inline-actions">
+<button type="submit" id="calc_submit_btn" name="oblicz" class="btn-primary" aria-disabled="false">Oblicz</button>
+</div>
+
+<div id="selected_native_inputs">
+{% for name in selected_native %}
+<input type="hidden" name="selected_native" value="{{ name }}">
+{% endfor %}
+</div>
+<input type="hidden" id="workflow_selection_state_input" name="workflow_selection_state" value="{{ workflow_selection_state | tojson | forceescape }}">
+<input type="hidden" id="active_df_mode_input" name="active_df_mode" value="{{ active_df_mode or (ui.active_df_mode if ui else '') }}">
+</div>
+</div>
+</div>
+
+<div class="calc-column calc-column-results">
+<div class="calc-panel calc-panel-highlight calc-panel-results">
+<div class="calc-panel-heading">
+<p class="calc-panel-kicker">Panel 2</p>
+<h3 class="calc-panel-title">Wybor sposobu wykonania</h3>
+<p class="calc-panel-note">Pozycje mozliwe do wykonania i wymagajace weryfikacji trafiaja do wykonania z rozcienczenia, a niewykonalne dla aktualnego rozcienczenia oraz wymagajace wykonania bez rozcienczenia sa kierowane do wykonania bez rozcienczenia.</p>
+</div>
+
+<div class="calc-panel-stack">
+{% if show_ui %}
+<div class="dil-df-toolbar" aria-label="Wybierz scenariusz rozcienczenia">
+{% for mode in ui.available_df_modes %}
+<button type="button" class="dil-df-pill{% if mode == ui.active_df_mode %} is-active{% endif %}" data-df-mode="{{ mode }}">{{ 'Bez rozcienczenia' if mode == 'native' else 'DF ' ~ mode }}</button>
+{% endfor %}
+</div>
+<div id="dilution_feedback" class="dil-inline-feedback" role="status" aria-live="polite"></div>
+{% for mode in ui.available_df_modes %}
+{% set mode_view = ui.mode_views[mode] %}
+<div class="dil-mode-view{% if mode != ui.active_df_mode %} is-hidden{% endif %}" data-df-mode-view="{{ mode }}">
+{% for section in mode_view.sections %}
+{{ render_chip_section(section) }}
+{% endfor %}
+</div>
+{% endfor %}
+{% else %}
+<div id="selection_preview_state"></div>
+{% endif %}
+</div>
+</div>
+</div>
+
+{% if show_ui %}
+<div class="calc-column calc-column-crm">
+<div class="calc-panel calc-panel-crm">
+<div class="calc-panel-heading">
+<p class="calc-panel-kicker">Panel 3</p>
+<h3 class="calc-panel-title">Wynik</h3>
+<p class="calc-panel-note">Podsumowanie probki, rezerwacji bez rozcienczenia i sekcji wynikowych.</p>
+</div>
+
+<div class="calc-panel-stack">
+{% if show_ui %}
+{% for mode in ui.available_df_modes %}
+{% set mode_view = ui.mode_views[mode] %}
+{% set scenario_label = 'Bez rozcienczenia' if mode == 'native' else 'DF ' ~ mode %}
+<div class="calc-result-panel dil-mode-summary{% if mode != ui.active_df_mode %} is-hidden{% endif %}" data-df-summary-view="{{ mode }}" data-minimum-required="{{ mode_view.summary.minimum_required_for_df_value }}" data-sample-volume="{{ mode_view.summary.sample_volume_value }}" data-final-dilution-volume="{{ mode_view.summary.final_dilution_volume_value }}" data-live-dilution-capacity="{{ mode_view.summary.live_dilution_capacity_value }}">
+<div class="dil-summary-sticky">
+<section class="calc-info-card dil-summary-card">
+<span class="dil-summary-label">Aktualny scenariusz</span>
+<div class="dil-summary-headline">{{ scenario_label }}</div>
+</section>
+
+<section class="calc-info-card dil-summary-card">
+<div class="dil-summary-section-head">
+<span class="dil-summary-label">Wykonanie z rozcienczenia</span>
+<span class="dil-summary-counter" data-dilution-workflow-count>0</span>
+</div>
+<details class="dil-summary-details">
+<summary>
+<span class="dil-summary-details-title" data-details-label>Rozwin liste</span>
+<span class="dil-summary-details-preview" data-dilution-workflow-preview>Brak parametrow w wykonaniu z rozcienczenia</span>
+</summary>
+<div class="dil-summary-details-body">
+<div class="dil-summary-chip-list" data-dilution-workflow-list></div>
+<p class="dil-summary-empty" data-dilution-workflow-empty>Wybierz pozycje mozliwe do wykonania lub wymagajace weryfikacji w panelu srodkowym.</p>
+</div>
+</details>
+</section>
+
+<section class="calc-info-card dil-summary-card">
+<div class="dil-summary-section-head">
+<span class="dil-summary-label">Wykonanie bez rozcienczenia</span>
+<span class="dil-summary-counter" data-native-workflow-count>{{ mode_view.native_workflow_entries | length }}</span>
+</div>
+<details class="dil-summary-details">
+<summary>
+<span class="dil-summary-details-title" data-details-label>Rozwin liste</span>
+<span class="dil-summary-details-preview" data-native-workflow-preview>
+{% if mode_view.native_workflow_entries %}
+{% for item in mode_view.native_workflow_entries[:3] %}
+{{ item.nazwa }}{% if not loop.last %}, {% endif %}
+{% endfor %}
+{% if mode_view.native_workflow_entries | length > 3 %}
++{{ (mode_view.native_workflow_entries | length) - 3 }}
+{% endif %}
+{% else %}
+Brak parametrow wybranych do wykonania bez rozcienczenia.
+{% endif %}
+</span>
+</summary>
+<div class="dil-summary-details-body">
+<div class="dil-summary-chip-list" data-native-workflow-list>
+{% for item in mode_view.native_workflow_entries %}
+<span class="dil-summary-chip">{{ item.nazwa }} ({{ item.ul_label }} ul)</span>
+{% endfor %}
+</div>
+<p class="dil-summary-empty" data-native-workflow-empty{% if mode_view.native_workflow_entries %} hidden{% endif %}>Brak parametrow wybranych do wykonania bez rozcienczenia.</p>
+</div>
+</details>
+</section>
+
+<section class="calc-info-card dil-summary-card">
+<span class="dil-summary-label">Status probki</span>
+<div class="calc-volume-breakdown">
+<div class="calc-volume-row calc-volume-row-total">
+<span>Calkowita objetosc probki</span>
+<strong>{{ mode_view.summary.sample_volume }} ul</strong>
+</div>
+<div class="calc-volume-row">
+<span>Minimalna objetosc wymagana dla scenariusza {{ scenario_label }}</span>
+<strong>{{ mode_view.summary.minimum_required_for_df_ul }} ul</strong>
+</div>
+<div class="calc-volume-row">
+<span>Aktualne zuzycie bez rozcienczenia</span>
+<strong data-native-usage-value>{{ mode_view.summary.current_native_usage_ul }} ul</strong>
+</div>
+<div class="calc-volume-row">
+<span>Pozostala objetosc bez rozcienczenia</span>
+<strong data-native-capacity-value>{{ mode_view.summary.remaining_native_capacity_ul }} ul</strong>
+</div>
+<div class="calc-volume-row">
+<span>Dostepna objetosc robocza rozcienczenia</span>
+<strong data-dilution-usage-value>{{ mode_view.summary.live_dilution_capacity_ul }} ul</strong>
+</div>
+<p class="dil-summary-footnote" data-dilution-explain>{{ mode_view.summary.final_dilution_volume }} ul po {{ scenario_label }} - {{ mode_view.summary.minimum_required_for_df_ul }} ul martwej = {{ mode_view.summary.live_dilution_capacity_ul }} ul</p>
+<div class="calc-volume-row">
+<span>Pozostala pojemnosc rozcienczenia</span>
+<strong data-dilution-remaining-value>{{ mode_view.summary.live_dilution_capacity_ul }} ul</strong>
+</div>
+</div>
+{% if mode_view.summary.available_warning %}
+<p class="dil-summary-footnote">{{ mode_view.summary.available_warning }}</p>
+{% endif %}
+</section>
+
+<div class="dil-summary-actions">
+<button type="button" class="btn-secondary" onclick="openWorkflowInstructionModal()">Generuj instrukcje</button>
+</div>
+</div>
+
+<a href="/rozcienczenia" class="calc-reset-link">
+<button type="button" class="btn-neutral">Nowe obliczenie</button>
+</a>
+<a href="#sample_volume" class="calc-reset-link calc-secondary-action">
+<button type="button" class="btn-neutral">Edytuj wybor</button>
+</a>
+</div>
+{% endfor %}
+{% else %}
+<div class="calc-result-placeholder">
+<h3>Brak wyniku</h3>
+<p>Wprowadz dane wejsciowe w lewym panelu i oblicz rozcienczenia, aby zobaczyc podsumowanie oraz sekcje: Mozliwe do wykonania, Wymaga weryfikacji, Wykonac bez rozcienczenia i Niewykonalne dla aktualnego rozcienczenia.</p>
+</div>
+{% endif %}
+</div>
+</div>
+</div>
+{% endif %}
+</form>
+
+{% if show_ui %}
+<div id="workflow_instruction_modal" class="dil-modal-overlay" hidden>
+<div class="dil-modal" role="dialog" aria-modal="true" aria-labelledby="workflow_instruction_title">
+<div class="dil-modal-header">
+<h3 id="workflow_instruction_title" class="dil-modal-title">Instrukcja wykonania badan</h3>
+<p class="dil-modal-subtitle">Czytelne podsumowanie wykonania badan dla aktualnie wybranego scenariusza.</p>
+</div>
+
+<div class="dil-modal-body">
+<div data-instruction-content>
+<section class="dil-instruction-step" data-instruction-step="native" hidden>
+<h4>KROK 1 - WYKONAJ BEZ ROZCIENCZENIA</h4>
+<ul class="dil-instruction-list" data-instruction-list="native"></ul>
+</section>
+
+<section class="dil-instruction-step" data-instruction-step="dilution-prep" hidden>
+<h4>KROK 2 - PRZYGOTUJ ROZCIENCZENIE</h4>
+<p data-instruction-value="scenario"></p>
+<ul class="dil-instruction-list">
+<li><span data-instruction-value="sample"></span> probki</li>
+<li><span data-instruction-value="diluent"></span> rozcienczalnika</li>
+</ul>
+</section>
+
+<section class="dil-instruction-step" data-instruction-step="dilution" hidden>
+<h4>KROK 3 - WYKONAJ Z ROZCIENCZENIA</h4>
+<ul class="dil-instruction-list" data-instruction-list="dilution"></ul>
+</section>
+</div>
+
+<p class="dil-instruction-empty" data-instruction-empty hidden>Brak wybranych pozycji do wygenerowania instrukcji.</p>
+</div>
+
+<div class="dil-modal-footer">
+<button type="button" id="workflow_instruction_copy_btn" class="btn-success" onclick="copyWorkflowInstruction()">Kopiuj instrukcje</button>
+<button type="button" class="btn-neutral" data-close-workflow-modal>Zamknij</button>
+</div>
+</div>
+</div>
+{% endif %}
+</div>
+</div>
+
+{% endblock %}
